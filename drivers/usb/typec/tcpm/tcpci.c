@@ -52,7 +52,8 @@ static inline struct tcpci *tcpc_to_tcpci(struct tcpc_dev *tcpc)
 	return container_of(tcpc, struct tcpci, tcpc);
 }
 
-static int tcpci_read16(struct tcpci *tcpci, unsigned int reg, u16 *val)
+static int tcpci_read16(struct tcpci *tcpci, unsigned int reg,
+			u16 *val)
 {
 	return regmap_raw_read(tcpci->regmap, reg, val, sizeof(u16));
 }
@@ -405,6 +406,7 @@ static int tcpci_init(struct tcpc_dev *tcpc)
 
 irqreturn_t tcpci_irq(struct tcpci *tcpci)
 {
+	struct tcpci *tcpci = dev_id;
 	u16 status;
 
 	tcpci_read16(tcpci, TCPC_ALERT, &status);
