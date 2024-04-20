@@ -364,8 +364,13 @@ static void dwc3_free_event_buffers(struct dwc3 *dwc)
 static int dwc3_alloc_event_buffers(struct dwc3 *dwc, unsigned length)
 {
 	struct dwc3_event_buffer *evt;
-	int num;
-	int i;
+	unsigned int hw_mode;
+
+	hw_mode = DWC3_GHWPARAMS0_MODE(dwc->hwparams.hwparams0);
+	if (hw_mode == DWC3_GHWPARAMS0_MODE_HOST) {
+		dwc->ev_buf = NULL;
+		return 0;
+	}
 
 	num = DWC3_NUM_INT(dwc->hwparams.hwparams1);
 	dwc->num_ev_bufs_ex = num - 1;
@@ -402,25 +407,18 @@ static int dwc3_event_buffers_setup(struct dwc3 *dwc)
 	struct dwc3_event_buffer	*evt;
 	int n;
 
-	for (n = 0; n <= dwc->num_ev_bufs_ex; n++) {
-		if (n == 0) {
-			evt = dwc->ev_buf;
-		} else {
-			evt = dwc->ev_bufs_ex[n - 1];
-			dev_dbg(dwc->dev, "Extended event buf %p dma %08llx length %d\n",
-					evt->buf, (unsigned long long) evt->dma,
-					evt->length);
-		}
-		evt->lpos = 0;
+	if (!dwc->ev_buf)
+		return 0;
 
-		dwc3_writel(dwc->regs, DWC3_GEVNTADRLO(n),
-				lower_32_bits(evt->dma));
-		dwc3_writel(dwc->regs, DWC3_GEVNTADRHI(n),
-				upper_32_bits(evt->dma));
-		dwc3_writel(dwc->regs, DWC3_GEVNTSIZ(n),
-				DWC3_GEVNTSIZ_SIZE(evt->length));
-		dwc3_writel(dwc->regs, DWC3_GEVNTCOUNT(n), 0);
-	}
+	evt = dwc->ev_buf;
+	evt->lpos = 0;
+	dwc3_writel(dwc->regs, DWC3_GEVNTADRLO(0),
+			lower_32_bits(evt->dma));
+	dwc3_writel(dwc->regs, DWC3_GEVNTADRHI(0),
+			upper_32_bits(evt->dma));
+	dwc3_writel(dwc->regs, DWC3_GEVNTSIZ(0),
+			DWC3_GEVNTSIZ_SIZE(evt->length));
+	dwc3_writel(dwc->regs, DWC3_GEVNTCOUNT(0), 0);
 
 	return 0;
 }
@@ -430,11 +428,10 @@ static void dwc3_event_buffers_cleanup(struct dwc3 *dwc)
 	struct dwc3_event_buffer	*evt;
 	int n;
 
-	for (n = 0; n <= dwc->num_ev_bufs_ex; n++) {
-		if (n == 0)
-			evt = dwc->ev_buf;
-		else
-			evt = dwc->ev_bufs_ex[n - 1];
+	if (!dwc->ev_buf)
+		return;
+
+	evt = dwc->ev_buf;
 
 		evt->lpos = 0;
 
