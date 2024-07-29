@@ -108,7 +108,6 @@ GTAGS
 # id-utils files
 ID
 
-*.orig
 *~
 \#*#
 __pycache__/
