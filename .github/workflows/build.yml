@@ -43,7 +43,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
+          # One commit is enough: the release string comes from
+          # CONFIG_LOCALVERSION and the build only needs `git rev-parse HEAD`.
+          # The tree carries the full upstream history since the vendor
+          # baseline graft, so a full fetch would pull ~730k commits per run.
+          fetch-depth: 1
 
       - name: Fetch Android clang r487747c (clang 17.0.2, as used locally)
         shell: bash
