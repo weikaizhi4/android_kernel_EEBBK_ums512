@@ -1178,3 +1178,14 @@ config SND_SOC_TPA6130A2
 	depends on I2C
 
 endmenu
+
+config SND_SOC_AW87XXX
+	tristate "SoC Audio for awinic AW87XXX Smart K PA"
+	depends on I2C
+	help
+	  This option enables support for AW87XXX Smart K PA.
+
+config SND_SOC_SIA81XX
+	tristate "SoC Audio for Silan SIA81XX Smart PA"
+	help
+	  This option enables support for SIA81XX Smart PA (SIA8152 etc).

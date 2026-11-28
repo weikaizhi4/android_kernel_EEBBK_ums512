@@ -474,3 +474,15 @@ obj-$(CONFIG_SND_SOC_DIO2125)	+= snd-soc-dio2125.o
 obj-$(CONFIG_SND_SOC_MAX9877)	+= snd-soc-max9877.o
 obj-$(CONFIG_SND_SOC_MAX98504)	+= snd-soc-max98504.o
 obj-$(CONFIG_SND_SOC_TPA6130A2)	+= snd-soc-tpa6130a2.o
+
+snd-soc-aw87xxx-objs += aw87xxx/aw87xxx.o aw87xxx/aw_device.o aw87xxx/aw_monitor.o \
+			aw87xxx/aw_bin_parse.o aw87xxx/aw_dsp.o aw87xxx/aw_acf_bin.o
+obj-$(CONFIG_SND_SOC_AW87XXX) += snd-soc-aw87xxx.o
+
+snd-soc-sia81xx-objs += sia81xx/sia81xx.o sia81xx/sia81xx_regmap.o \
+			sia81xx/sia81xx_aux_dev_if.o sia81xx/sia81xx_set_vdd.o \
+			sia81xx/sia8101_regs.o sia81xx/sia8108_regs.o \
+			sia81xx/sia8109_regs.o sia81xx/sia8152_regs.o \
+			sia81xx/sia8152s_regs.o sia81xx/sia8159_regs.o \
+			sia81xx/sia81xx_timer_task.o
+obj-$(CONFIG_SND_SOC_SIA81XX) += snd-soc-sia81xx.o

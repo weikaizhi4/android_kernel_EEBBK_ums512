@@ -43,6 +43,53 @@ enum cm_event_types {
 	CM_EVENT_EXT_PWR_IN_OUT,
 	CM_EVENT_CHG_START_STOP,
 	CM_EVENT_OTHERS,
+	CM_EVENT_FAST_CHARGE,
+};
+
+enum cm_jeita_types {
+	CM_JEITA_DCP = 0,
+	CM_JEITA_SDP,
+	CM_JEITA_CDP,
+	CM_JEITA_UNKNOWN,
+	CM_JEITA_FCHG,
+	CM_JEITA_MAX,
+};
+
+enum cm_capacity_cmd {
+	CM_CAPACITY = 0,
+	CM_BOOT_CAPACITY,
+};
+
+enum cm_charge_status {
+	CM_CHARGE_TEMP_OVERHEAT = BIT(0),
+	CM_CHARGE_TEMP_COLD = BIT(1),
+	CM_CHARGE_VOLTAGE_ABNORMAL = BIT(2),
+	CM_CHARGE_HEALTH_ABNORMAL = BIT(3),
+	CM_CHARGE_DURATION_ABNORMAL = BIT(4),
+};
+
+enum cm_fast_charge_command {
+	CM_FAST_CHARGE_NORMAL_CMD = 1,
+	CM_FAST_CHARGE_ENABLE_CMD,
+	CM_FAST_CHARGE_DISABLE_CMD,
+};
+
+struct wireless_data {
+	struct power_supply_desc psd;
+	struct power_supply *psy;
+	int WIRELESS_ONLINE;
+};
+
+struct ac_data {
+	struct power_supply_desc psd;
+	struct power_supply *psy;
+	int AC_ONLINE;
+};
+
+struct usb_data {
+	struct power_supply_desc psd;
+	struct power_supply *psy;
+	int USB_ONLINE;
 };
 
 /**
@@ -66,8 +113,7 @@ struct charger_cable {
 	const char *name;
 
 	/* The charger-manager use Extcon framework */
-	struct extcon_specific_cable_nb extcon_dev;
-	struct work_struct wq;
+	struct extcon_dev *extcon_dev;
 	struct notifier_block nb;
 
 	/* The state of charger cable */
@@ -102,6 +148,7 @@ struct charger_cable {
  * @attr_name: "name" sysfs entry
  * @attr_state: "state" sysfs entry
  * @attr_externally_control: "externally_control" sysfs entry
+ * @attr_jeita_control: "jeita_control" sysfs entry
  * @attrs: Arrays pointing to attr_name/state/externally_control for attr_g
  */
 struct charger_regulator {
@@ -122,10 +169,57 @@ struct charger_regulator {
 	struct attribute_group attr_g;
 	struct device_attribute attr_name;
 	struct device_attribute attr_state;
+	struct device_attribute attr_stop_charge;
 	struct device_attribute attr_externally_control;
-	struct attribute *attrs[4];
+	struct device_attribute attr_jeita_control;
+	struct attribute *attrs[6];
 
 	struct charger_manager *cm;
+};
+
+struct charger_jeita_table {
+	int temp;
+	int recovery_temp;
+	int current_ua;
+	int term_volt;
+	int step_chg_cur;
+	int step_chg_volt;
+};
+
+enum cm_track_state {
+	CAP_TRACK_INIT,
+	CAP_TRACK_IDLE,
+	CAP_TRACK_UPDATING,
+	CAP_TRACK_DONE,
+	CAP_TRACK_ERR,
+};
+
+struct cm_track_capacity {
+	enum cm_track_state state;
+	bool clear_cap_flag;
+	int start_clbcnt;
+	int start_cap;
+	int end_vol;
+	int end_cur;
+	s64 start_time;
+	bool cap_tracking;
+	struct delayed_work track_capacity_work;
+};
+
+/*
+ * struct cap_remap_table
+ * @cnt: record the counts of battery capacity of this scope
+ * @lcap: the lower boundary of the capacity scope before transfer
+ * @hcap: the upper boundary of the capacity scope before transfer
+ * @lb: the lower boundary of the capacity scope after transfer
+ * @hb: the upper boundary of the capacity scope after transfer
+*/
+struct cap_remap_table {
+	int cnt;
+	int lcap;
+	int hcap;
+	int lb;
+	int hb;
 };
 
 /**
@@ -140,6 +234,7 @@ struct charger_regulator {
  *	fullbatt_vchkdrop_ms, CM will restart charging.
  * @fullbatt_uV: voltage in microvolt
  *	If VBATT >= fullbatt_uV, it is assumed to be full.
+ * @fullbatt_uA: battery current in microamp
  * @fullbatt_soc: state of Charge in %
  *	If state of Charge >= fullbatt_soc, it is assumed to be full.
  * @fullbatt_full_capacity: full capacity measure
@@ -157,6 +252,7 @@ struct charger_regulator {
  * @temp_min : Minimum battery temperature for charging.
  * @temp_max : Maximum battery temperature for charging.
  * @temp_diff : Temperature difference to restart charging.
+ * @cap : Battery capacity report to user space.
  * @measure_battery_temp:
  *	true: measure battery temperature
  *	false: measure ambient temperature
@@ -167,6 +263,57 @@ struct charger_regulator {
  *	Maximum possible duration for discharging with charger cable
  *	after full-batt. If discharging duration exceed 'discharging
  *	max_duration_ms', cm start charging.
+ * @normal_charge_voltage_max:
+ *	maximum normal charge voltage in microVolts
+ * @normal_charge_voltage_drop:
+ *	drop voltage in microVolts to allow restart normal charging
+ * @fast_charge_voltage_max:
+ *	maximum fast charge voltage in microVolts
+ * @fast_charge_voltage_drop:
+ *	drop voltage in microVolts to allow restart fast charging
+ * @charger_status: Recording state of charge
+ * @charger_type: Recording type of charge
+ * @trigger_cnt: The number of times the battery is fully charged
+ * @low_temp_trigger_cnt: The number of times the battery temperature
+ *	is less than 10 degree.
+ * @cap_one_time: The percentage of electricity is not
+ *	allowed to change by 1% in cm->desc->cap_one_time
+ * @trickle_time_out: If 99% lasts longer than it , will force set full statu
+ * @trickle_time: Record the charging time when battery
+ *	capacity is larger than 99%.
+ * @trickle_start_time: Record current time when battery capacity is 99%
+ * @update_capacity_time: Record the battery capacity update time
+ * @last_query_time: Record last time enter cm_batt_works
+ * @force_set_full: The flag is indicate whether
+ *	there is a mandatory setting of full status
+ * @shutdown_voltage: If it has dropped more than shutdown_voltage,
+ *	the phone will automatically shut down
+ * @wdt_interval: Watch dog time pre-load value
+ * @jeita_tab: Specify the jeita temperature table, which is used to
+ *	adjust the charging current according to the battery temperature.
+ * @jeita_tab_size: Specify the size of jeita temperature table.
+ * @jeita_tab_array: Specify the jeita temperature table array, which is used to
+ *	save the point of adjust the charging current according to the battery temperature.
+ * @jeita_disabled: disable jeita function when needs
+ * @force_jeita_status: force jeita to this status when disable jeita
+ * @temperature: the battery temperature
+ * @internal_resist: the battery internal resistance in mOhm
+ * @cap_table_len: the length of ocv-capacity table
+ * @cap_table: capacity table with corresponding ocv
+ * @cap_remap_table: the table record the different scope of capacity
+ *	information.
+ * @cap_remap_table_len: the length of cap_remap_table
+ * @cap_remap_total_cnt: the total count the whole battery capacity is divided
+	into.
+ * @is_fast_charge: if it is support fast charge or not
+ * @enable_fast_charge: if is it start fast charge or not
+ * @fast_charge_enable_count: to count the number that satisfy start
+ *	fast charge condition.
+ * @fast_charge_disable_count: to count the number that satisfy stop
+ *	fast charge condition.
+ * @double_IC_total_limit_current: if it use two charge IC to support
+ *	fast charge, we use total limit current to campare with thermal_val,
+ *	to limit the thermal_val under total limit current.
  */
 struct charger_desc {
 	const char *psy_name;
@@ -177,12 +324,14 @@ struct charger_desc {
 	unsigned int fullbatt_vchkdrop_ms;
 	unsigned int fullbatt_vchkdrop_uV;
 	unsigned int fullbatt_uV;
+	unsigned int fullbatt_uA;
 	unsigned int fullbatt_soc;
 	unsigned int fullbatt_full_capacity;
 
 	enum data_source battery_present;
 
 	const char **psy_charger_stat;
+	const char **psy_fast_charger_stat;
 
 	int num_charger_regulators;
 	struct charger_regulator *charger_regulators;
@@ -195,10 +344,62 @@ struct charger_desc {
 	int temp_max;
 	int temp_diff;
 
+	int cap;
 	bool measure_battery_temp;
 
 	u32 charging_max_duration_ms;
 	u32 discharging_max_duration_ms;
+
+	u32 charge_voltage_max;
+	u32 charge_voltage_drop;
+	u32 normal_charge_voltage_max;
+	u32 normal_charge_voltage_drop;
+	u32 fast_charge_voltage_max;
+	u32 fast_charge_voltage_drop;
+
+	int charger_status;
+	u32 charger_type;
+	int trigger_cnt;
+	int low_temp_trigger_cnt;
+
+	u32 cap_one_time;
+
+	u32 trickle_time_out;
+	u64 trickle_time;
+	u64 trickle_start_time;
+
+	u64 update_capacity_time;
+	u64 last_query_time;
+
+	u64 charger_safety_time;
+
+	bool force_set_full;
+	u32 shutdown_voltage;
+
+	u32 wdt_interval;
+
+	int thm_adjust_cur;
+
+	struct charger_jeita_table *jeita_tab;
+	u32 jeita_tab_size;
+	struct charger_jeita_table *jeita_tab_array[CM_JEITA_MAX];
+
+	bool jeita_disabled;
+	int force_jeita_status;
+
+	int temperature;
+
+	int internal_resist;
+	int cap_table_len;
+	struct power_supply_battery_ocv_table *cap_table;
+	struct cap_remap_table *cap_remap_table;
+	u32 cap_remap_table_len;
+	int cap_remap_total_cnt;
+	bool is_fast_charge;
+	bool enable_fast_charge;
+	u32 fast_charge_enable_count;
+	u32 fast_charge_disable_count;
+	u32 double_ic_total_limit_current;
 };
 
 #define PSY_NAME_MAX	30
@@ -225,6 +426,7 @@ struct charger_desc {
  *	saved status of battery before entering suspend-to-RAM
  * @charging_start_time: saved start time of enabling charging
  * @charging_end_time: saved end time of disabling charging
+ * @charging_status: saved charging status, 0 means charging normal
  */
 struct charger_manager {
 	struct list_head entry;
@@ -238,7 +440,7 @@ struct charger_manager {
 
 	unsigned long fullbatt_vchk_jiffies_at;
 	struct delayed_work fullbatt_vchk_work;
-
+	struct delayed_work cap_update_work;
 	int emergency_stop;
 
 	char psy_name_buf[PSY_NAME_MAX + 1];
@@ -247,6 +449,10 @@ struct charger_manager {
 
 	u64 charging_start_time;
 	u64 charging_end_time;
+	u32 charging_status;
+	const char *brand;
+	struct cm_track_capacity track;
+	int capacity_control;
 };
 
 #ifdef CONFIG_CHARGER_MANAGER
@@ -256,4 +462,53 @@ extern void cm_notify_event(struct power_supply *psy,
 static inline void cm_notify_event(struct power_supply *psy,
 				enum cm_event_types type, char *msg) { }
 #endif
+extern int get_battery_id(void);
+extern void get_charger_ic_reg_info(char *reg_info);
+
+enum {
+	ATO_SET = 0,
+	BAT_OVP_SET,
+	AGING_SET,
+	FRAMEWORK_SET,
+	BAT_ID_SET,
+	OVER_JEITA_TEMP_LIMIT,
+	BELOW_JEITA_TEMP_LIMIT,
+	BAT_POOR_CONTACT,
+	OTHERS_MAX,
+};
+
+#define CHG_VOL_OFFSET                      150000
+#define CHG_VOL_OFFSET_MAX                  400000
+#define CHG_LINE_IMPEDANCE                  127
+#define BQ2560X_VINDPM                      4600
+#define CM_WORK_TEMP_MAX                    850
+#define BATTERY_VOLTAGE_MAX                 4550000
+#define BATTERY_RECHARGE_VOLTAGE            4370000
+#define CM_BAT_OVP_STATUS                   (1 << 0)
+#define CM_STOP_CHARGE_NODE_STATUS          (1 << 1)
+#define CM_BAT_ID_ERROR_STATUS              (1 << 2)
+#define CM_AGING_CHARGE_STATUS              (1 << 3)
+#define CM_ATO_CHARGE_STATUS                (1 << 4)
+#define CM_OVER_JEITA_TEMP_LIMIT            (1 << 5)
+#define CM_VBUS_OVP_STATUS                  (1 << 6)
+#define CM_BATT_POOR_CONTACT                (1 << 7)
+#define CM_BELOW_JEITA_TEMP_LIMIT           (1 << 8)
+
+#define BAT_TEMP_ABNORMAL                   (-350)
+#define BAT_COUNT                           2
+static int g_bat_id_vol[BAT_COUNT *2] = {
+	0,200,		/*10K, lwn*/
+	300,600,	/*68K, atl*/
+};
+
+void charger_dev_enalbe_charger(int val);
+void set_charge_safety_timer(u64 time);
+void charger_set_ship_mode(void);
+void bq2560x_set_batfet_dis(void);
+void bq2560x_set_iterm(void);
+int get_now_battery_id(void);
+
+
+extern void cm_check_pd_port_partner(bool is_pd_hub);
 #endif /* _CHARGER_MANAGER_H */
+

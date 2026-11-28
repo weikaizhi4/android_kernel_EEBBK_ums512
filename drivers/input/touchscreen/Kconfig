@@ -11,6 +11,8 @@ menuconfig INPUT_TOUCHSCREEN
 
 if INPUT_TOUCHSCREEN
 
+source drivers/input/touchscreen/adaptive-ts/Kconfig
+
 config TOUCHSCREEN_PROPERTIES
 	def_tristate INPUT
 	depends on INPUT
@@ -1246,4 +1248,49 @@ config TOUCHSCREEN_ROHM_BU21023
 	  To compile this driver as a module, choose M here: the
 	  module will be called bu21023_ts.
 
+config TOUCHSCREEN_HIMAX_CHIPSET
+	bool "Himax touchpanel CHIPSET"
+	depends on I2C
+	help
+	  Say Y here if you have a Himax CHIPSET touchscreen.
+	  HIMAX controllers are multi touch controllers which can
+	  report 10 touches at a time.
+
+          If unsure, say N.
+source "drivers/input/touchscreen/himax-ts/Kconfig"
+
+config TOUCHSCREEN_CHIPONE
+	tristate "Chipone TDDI touchscreen for QualComm package"
+	depends on I2C
+	help
+	  Say y here if you have chipone TDDI touch panel.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called chipone-tddi.
+
+config TOUCHSCREEN_FTS
+	tristate "Focal TDDI touchscreen for QualComm package"
+	depends on I2C
+	help
+	  Say y here if you have focal TDDI touch panel.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called focal-tddi.
+source "drivers/input/touchscreen/focaltech_touch/Kconfig"
+
+config TOUCHSCREEN_ILI9882N
+	tristate "Ili9882n TDDI touchscreen for QualComm package"
+	depends on I2C
+	help
+	  Say y here if you have ili9882n TDDI touch panel.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called ili9882n-tddi.
+source "drivers/input/touchscreen/ili9882n/Kconfig"
 endif
