@@ -5,10 +5,8 @@ set -euo pipefail
 #   kernel  build Image and modules only
 #   recovery build Image, patch socko, and generate one recovery upgrade zip
 #   socko/all aliases for recovery (kept for backwards compatibility)
-# Profiles are selected with P22H190_PROFILE and P22H190_DEFCONFIG. The
-# default profile remains the original P22H190 build; Droidspaces uses:
-#   P22H190_PROFILE=droidspaces
-#   P22H190_DEFCONFIG=ums512-p22h190_droidspaces_defconfig
+# P22H190_DEFCONFIG selects the defconfig; the container-friendly options are
+# part of the single defconfig now, so there is no separate profile.
 TARGET="${1:-all}"
 if [[ "$TARGET" == --target=* ]]; then
     TARGET="${TARGET#--target=}"
@@ -23,9 +21,9 @@ case "$TARGET" in
         printf '  recovery build and package one recovery upgrade zip\n'
         printf '  socko/all aliases for recovery (default)\n'
         printf '\n'
-        printf '  Droidspaces profile:\n'
-        printf '    P22H190_PROFILE=droidspaces \\\n'
-        printf '    P22H190_DEFCONFIG=ums512-p22h190_droidspaces_defconfig \\\n'
+        printf '  Environment overrides:\n'
+        printf '    P22H190_DEFCONFIG=ums512-p22h190_defconfig \\\n'
+        printf '    P22H190_BUILD_DIR=out/ums512-p22h190 \\\n'
         printf '    %s all\n' "$0"
         exit 0
         ;;

@@ -19,7 +19,6 @@ on:
         default: standard
         options:
           - standard
-          - droidspaces
 
 permissions:
   contents: write
@@ -104,28 +103,18 @@ jobs:
               KERNEL_PREFIX=P22H190
               BUILD_SCRIPT=./scripts/build-p22h190.sh
               SOCKO="$GITHUB_WORKSPACE/prebuilts/socko.factory.img"
-              case "$BUILD_PROFILE" in
-                standard)
-                  profile=p22h190
-                  defconfig=ums512-p22h190_defconfig
-                  build_dir="$GITHUB_WORKSPACE/out/ums512-p22h190"
-                  release_dir="$GITHUB_WORKSPACE/out/release"
-                  ;;
-                droidspaces)
-                  profile=droidspaces
-                  defconfig=ums512-p22h190_droidspaces_defconfig
-                  build_dir="$GITHUB_WORKSPACE/out/ums512-p22h190-droidspaces"
-                  release_dir="$GITHUB_WORKSPACE/out/release-droidspaces"
-                  ;;
-                *)
-                  echo "unsupported profile: $BUILD_PROFILE" >&2
-                  exit 2
-                  ;;
-              esac
+              if [ "$BUILD_PROFILE" != standard ]; then
+                echo "unsupported profile: $BUILD_PROFILE" >&2
+                exit 2
+              fi
+              profile=p22h190
+              defconfig=ums512-p22h190_defconfig
+              build_dir="$GITHUB_WORKSPACE/out/ums512-p22h190"
+              release_dir="$GITHUB_WORKSPACE/out/release"
               ;;
             p21h180)
               if [ "$BUILD_PROFILE" != standard ]; then
-                echo "the droidspaces profile is only implemented for p22h190" >&2
+                echo "unsupported profile: $BUILD_PROFILE" >&2
                 exit 2
               fi
               KERNEL_PREFIX=P21H180
@@ -138,7 +127,7 @@ jobs:
               ;;
             p21h170)
               if [ "$BUILD_PROFILE" != standard ]; then
-                echo "the droidspaces profile is only implemented for p22h190" >&2
+                echo "unsupported profile: $BUILD_PROFILE" >&2
                 exit 2
               fi
               KERNEL_PREFIX=P21H170
