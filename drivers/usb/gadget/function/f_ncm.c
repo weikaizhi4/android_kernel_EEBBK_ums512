@@ -92,7 +92,9 @@ static inline struct f_ncm *func_to_ncm(struct usb_function *f)
 /* peak (theoretical) bulk transfer rate in bits-per-second */
 static inline unsigned ncm_bitrate(struct usb_gadget *g)
 {
-	if (gadget_is_superspeed(g) && g->speed >= USB_SPEED_SUPER_PLUS)
+	if (!g)
+		return 0;
+	else if (gadget_is_superspeed(g) && g->speed >= USB_SPEED_SUPER_PLUS)
 		return 4250000000U;
 	else if (gadget_is_superspeed(g) && g->speed == USB_SPEED_SUPER)
 		return 3750000000U;
@@ -1384,23 +1386,6 @@ static int ncm_unwrap_ntb(struct gether *port,
 			dgram_counter++;
 		} while (ndp_len > 2 * (opts->dgram_item_len * 2));
 	} while (ndp_index);
-
-	VDBG(port->func.config->cdev,
-	     "Parsed NTB with %d frames\n", dgram_counter);
-
-	to_process -= block_len;
-
-	/*
-	 * Windows NCM driver avoids USB ZLPs by adding a 1-byte
-	 * zero pad as needed.
-	 */
-	if (to_process == 1 &&
-	    (*(unsigned char *)(ntb_ptr + block_len) == 0x00)) {
-		to_process--;
-	} else if ((to_process > 0) && (block_len != 0)) {
-		ntb_ptr = (unsigned char *)(ntb_ptr + block_len);
-		goto parse_ntb;
-	}
 
 	dev_consume_skb_any(skb);
 

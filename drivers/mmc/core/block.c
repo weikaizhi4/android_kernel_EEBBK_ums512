@@ -942,11 +942,24 @@ static const struct block_device_operations mmc_bdops = {
 static int mmc_blk_part_switch_pre(struct mmc_card *card,
 				   unsigned int part_type)
 {
-	const unsigned int mask = EXT_CSD_PART_CONFIG_ACC_MASK;
-	const unsigned int rpmb = EXT_CSD_PART_CONFIG_ACC_RPMB;
 	int ret = 0;
 
-	if ((part_type & mask) == rpmb) {
+#if defined(CONFIG_EMMC_SOFTWARE_CQ_SUPPORT)
+	/* disabe cmdq
+	 * * 1. if switch to RPMB partition, CMDQ should be disabled
+	 * * 2. if switch to other partition, CMDQ should be back to
+	 * previous status
+	 */
+	if (mmc_card_cmdq(card)
+	 && !(part_type <= PART_CMDQ_EN)) {
+		ret = mmc_cmdq_disable(card);
+		if (ret)
+			return ret;
+	}
+	if (part_type == EXT_CSD_PART_CONFIG_ACC_RPMB)
+		mmc_retune_pause(card->host);
+#else
+	if (part_type == EXT_CSD_PART_CONFIG_ACC_RPMB) {
 		if (card->ext_csd.cmdq_en) {
 			ret = mmc_cmdq_disable(card);
 			if (ret)
@@ -961,11 +974,23 @@ static int mmc_blk_part_switch_pre(struct mmc_card *card,
 static int mmc_blk_part_switch_post(struct mmc_card *card,
 				    unsigned int part_type)
 {
-	const unsigned int mask = EXT_CSD_PART_CONFIG_ACC_MASK;
-	const unsigned int rpmb = EXT_CSD_PART_CONFIG_ACC_RPMB;
 	int ret = 0;
 
-	if ((part_type & mask) == rpmb) {
+#if defined(CONFIG_EMMC_SOFTWARE_CQ_SUPPORT)
+	if (part_type == EXT_CSD_PART_CONFIG_ACC_RPMB)
+		mmc_retune_unpause(card->host);
+
+	/* enable cmdq
+	 * if partition supports cmdq
+	 */
+	if ((!mmc_card_cmdq(card)) && (part_type <= PART_CMDQ_EN)) {
+		ret = mmc_cmdq_enable(card);
+		if (ret)
+			return ret;
+	}
+#else
+
+	if (part_type == EXT_CSD_PART_CONFIG_ACC_RPMB) {
 		mmc_retune_unpause(card->host);
 		if (card->reenable_cmdq && !card->ext_csd.cmdq_en)
 			ret = mmc_cmdq_enable(card);
