@@ -485,8 +485,13 @@ rescan:
 		disk->fops->revalidate_disk(disk);
 	check_disk_size_change(disk, bdev, true);
 	bdev->bd_invalidated = 0;
-	if (!get_capacity(disk) || !(state = check_partition(disk, bdev)))
+	pr_info("P22H190: blk_add_partitions %s cap=%llu\n",
+		disk->disk_name, (unsigned long long)get_capacity(disk));
+	if (!get_capacity(disk) || !(state = check_partition(disk, bdev))) {
+		pr_info("P22H190: no partition table on %s\n", disk->disk_name);
 		return 0;
+	}
+	pr_info("P22H190: partition table found on %s\n", disk->disk_name);
 	if (IS_ERR(state)) {
 		/*
 		 * I/O error reading the partition table.  If any

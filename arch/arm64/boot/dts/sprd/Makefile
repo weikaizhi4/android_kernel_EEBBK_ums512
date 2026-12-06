@@ -17,9 +17,11 @@ endif
 
 ifeq ($(BSP_BUILD_FAMILY),sharkl5Pro)
 dtbo-$(CONFIG_ARCH_SPRD) += ums512-1h10-overlay.dtbo
+dtbo-$(CONFIG_ARCH_SPRD) += ums512-1h190-overlay.dtbo
 dtbo-$(CONFIG_ARCH_SPRD) += ums512-1h10-go-overlay.dtbo
 
 ums512-1h10-overlay.dtbo-base := ums512.dtb
+ums512-1h190-overlay.dtbo-base := ums512.dtb
 ums512-1h10-go-overlay.dtbo-base := ums512.dtb
 endif
 

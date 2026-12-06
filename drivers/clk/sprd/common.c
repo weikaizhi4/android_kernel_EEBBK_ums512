@@ -89,6 +89,15 @@ int sprd_clk_probe(struct device *dev, struct clk_hw_onecell_data *clkhw)
 
 		name = hw->init->name;
 		ret = devm_clk_hw_register(dev, hw);
+		if (ret == -EEXIST) {
+			/* P22H190: the vendor 4.14 DTB already provides some
+			 * of these as fixed-clock nodes; keep the existing one
+			 * and carry on instead of failing the whole controller.
+			 */
+			dev_info(dev, "clock %d - %s already exists, skipping\n",
+				 i, name);
+			continue;
+		}
 		if (ret) {
 			dev_err(dev, "Couldn't register clock %d - %s\n",
 				i, name);

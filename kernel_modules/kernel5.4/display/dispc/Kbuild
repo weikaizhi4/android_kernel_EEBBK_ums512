@@ -176,4 +176,5 @@ include $(INCLUDE_SUBDIR)
 #
 # Final Objects
 #
+sprd-drm-y += p22h190_weak.o
 obj-$(CONFIG_DRM_SPRD) := sprd-drm.o

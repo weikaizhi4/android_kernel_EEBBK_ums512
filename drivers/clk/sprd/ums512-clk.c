@@ -2416,8 +2416,38 @@ static const struct of_device_id sprd_ums512_clk_ids[] = {
 	  .data = &ums512_mm_gate_clk_desc },
 	{ .compatible = "sprd,ums512-apapb-gate",	/* 0x71000000 */
 	  .data = &ums512_apapb_gate_desc },
-	{ }
-};
+	/* P22H190: the vendor 4.14 DTB names these sharkl5pro-* */
+	{ .compatible = "sprd,sharkl5pro-pmu-gate",
+	  .data = &ums512_pmu_gate_desc },
+	{ .compatible = "sprd,sharkl5pro-g0-pll",
+	  .data = &ums512_g0_pll_desc },
+	{ .compatible = "sprd,sharkl5pro-g2-pll",
+	  .data = &ums512_g2_pll_desc },
+	{ .compatible = "sprd,sharkl5pro-g3-pll",
+	  .data = &ums512_g3_pll_desc },
+	{ .compatible = "sprd,sharkl5pro-gc-pll",
+	  .data = &ums512_gc_pll_desc },
+	{ .compatible = "sprd,sharkl5pro-apahb-gate",
+	  .data = &ums512_apahb_gate_desc },
+	{ .compatible = "sprd,sharkl5pro-ap-clk",
+	  .data = &ums512_ap_clk_desc },
+	{ .compatible = "sprd,sharkl5pro-aonapb-clk",
+	  .data = &ums512_aon_apb_desc },
+	{ .compatible = "sprd,sharkl5pro-aon-gate",
+	  .data = &ums512_aon_gate_desc },
+	{ .compatible = "sprd,sharkl5pro-audcpapb-gate",
+	  .data = &ums512_audcpapb_gate_desc },
+	{ .compatible = "sprd,sharkl5pro-audcpahb-gate",
+	  .data = &ums512_audcpahb_gate_desc },
+	{ .compatible = "sprd,sharkl5pro-gpu-clk",
+	  .data = &ums512_gpu_clk_desc },
+	{ .compatible = "sprd,sharkl5pro-mm-clk",
+	  .data = &ums512_mm_clk_desc },
+	{ .compatible = "sprd,sharkl5pro-mm-gate-clk",
+	  .data = &ums512_mm_gate_clk_desc },
+	{ .compatible = "sprd,sharkl5pro-apapb-gate",
+	  .data = &ums512_apapb_gate_desc },
+	{ }};
 MODULE_DEVICE_TABLE(of, sprd_ums512_clk_ids);
 
 static int ums512_clk_probe(struct platform_device *pdev)

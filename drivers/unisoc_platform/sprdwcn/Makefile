@@ -24,6 +24,7 @@ endif
 #WCN MODULE
 obj-$(CONFIG_UNISOC_WCN_BSP) += wcn_bsp.o
 wcn_bsp-y += wcn_bus.o
+wcn_bsp-y += wcn_stub.o
 wcn_bsp-y += sprd_wcn.o
 
 #PLATFORM FILE
@@ -64,7 +65,10 @@ wcn_bsp-y += boot/wcn_integrate_boot.o
 wcn_bsp-y += boot/wcn_debug_bus.o
 
 #SIPC FILE
+# P22H190: SIPc transport not used (SDIO WCN), avoid sbuf_* deps
+ifneq ($(CONFIG_SPRD_SIPC),)
 wcn_bsp-y += sipc/wcn_sipc.o
+endif
 
 #PCIE FILE
 ifeq ($(BUILD_WCN_PCIE),true)

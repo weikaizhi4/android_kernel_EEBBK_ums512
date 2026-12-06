@@ -4839,7 +4839,7 @@ int kbase_mem_copy_to_pinned_user_pages(struct page **dest_pages,
 	return 0;
 }
 
-int kbase_map_external_resource(struct kbase_context *kctx, struct kbase_va_region *reg,
+struct kbase_mem_phy_alloc *kbase_map_external_resource(struct kbase_context *kctx, struct kbase_va_region *reg,
 				struct mm_struct *locked_mm)
 {
 	int err = 0;
@@ -4852,7 +4852,7 @@ int kbase_map_external_resource(struct kbase_context *kctx, struct kbase_va_regi
 	case KBASE_MEM_TYPE_IMPORTED_USER_BUF: {
 		if ((reg->gpu_alloc->imported.user_buf.mm != locked_mm) &&
 		    (!reg->gpu_alloc->nents))
-			return -EINVAL;
+			return NULL;
 
 		reg->gpu_alloc->imported.user_buf.current_mapping_usage_count++;
 		if (reg->gpu_alloc->imported.user_buf
@@ -4860,7 +4860,7 @@ int kbase_map_external_resource(struct kbase_context *kctx, struct kbase_va_regi
 			err = kbase_jd_user_buf_map(kctx, reg);
 			if (err) {
 				reg->gpu_alloc->imported.user_buf.current_mapping_usage_count--;
-			return -EINVAL;
+			return NULL;
 			}
 		}
 	}
@@ -4868,26 +4868,23 @@ int kbase_map_external_resource(struct kbase_context *kctx, struct kbase_va_regi
 	case KBASE_MEM_TYPE_IMPORTED_UMM: {
 		err = kbase_mem_umm_map(kctx, reg);
 		if (err)
-			return -EINVAL;
+			return NULL;
 		break;
 	}
 	default:
 		WARN(1, "Invalid external resource GPU allocation type (%x) on mapping",
 		     alloc->type);
-		return -EINVAL;
+		return NULL;
 	}
 
 	kbase_va_region_alloc_get(kctx, reg);
 	kbase_mem_phy_alloc_get(alloc);
-	return err;
+	return alloc;
 }
 
-void kbase_unmap_external_resource(struct kbase_context *kctx, struct kbase_va_region *reg)
- {
-	/* gpu_alloc was used in kbase_map_external_resources, so we need to use it for the
-	 * unmapping operation.
-	 */
-	struct kbase_mem_phy_alloc *alloc = reg->gpu_alloc;
+void kbase_unmap_external_resource(struct kbase_context *kctx,
+		struct kbase_va_region *reg, struct kbase_mem_phy_alloc *alloc)
+{
 
 	lockdep_assert_held(&kctx->reg_lock);
 	switch (alloc->type) {
@@ -4945,7 +4942,7 @@ struct kbase_ctx_ext_res_meta *kbase_sticky_resource_acquire(
 	 * metadata which matches the region which is being acquired.
 	 */
 	list_for_each_entry(walker, &kctx->ext_res_meta_head, ext_res_node) {
-		if (kbasep_get_va_gpu_addr(walker->reg) == gpu_addr) {
+		if (walker->gpu_addr == gpu_addr) {
 			meta = walker;
 			meta->ref++;
 			break;
@@ -4971,13 +4968,14 @@ struct kbase_ctx_ext_res_meta *kbase_sticky_resource_acquire(
 		 * Fill in the metadata object and acquire a reference
 		 * for the physical resource.
 		 */
-		meta->reg = reg;
-
 		/* Map the external resource to the GPU allocation of the region
 		 * and acquire the reference to the VA region
 		 */
-		if (kbase_map_external_resource(kctx, meta->reg, NULL))
+		meta->alloc = kbase_map_external_resource(kctx, reg, NULL);
+		if (!meta->alloc)
 			goto fail_map;
+
+		meta->gpu_addr = gpu_addr;
 
 		meta->ref = 1;
 
@@ -5004,7 +5002,7 @@ find_sticky_resource_meta(struct kbase_context *kctx, u64 gpu_addr)
 	 * metadata which matches the region which is being released.
 	 */
 	list_for_each_entry(walker, &kctx->ext_res_meta_head, ext_res_node)
-		if (kbasep_get_va_gpu_addr(walker->reg) == gpu_addr)
+		if (walker->gpu_addr == gpu_addr)
 			return walker;
 
 	return NULL;
@@ -5013,7 +5011,12 @@ find_sticky_resource_meta(struct kbase_context *kctx, u64 gpu_addr)
 static void release_sticky_resource_meta(struct kbase_context *kctx,
 		struct kbase_ctx_ext_res_meta *meta)
 {
-	kbase_unmap_external_resource(kctx, meta->reg);
+	{
+		struct kbase_va_region *reg =
+			kbase_region_tracker_find_region_enclosing_address(
+					kctx, meta->gpu_addr);
+		kbase_unmap_external_resource(kctx, reg, meta->alloc);
+	}
 	list_del(&meta->ext_res_node);
 	kfree(meta);
 }

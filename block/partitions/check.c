@@ -161,10 +161,40 @@ check_partition(struct gendisk *hd, struct block_device *bdev)
 	if (isdigit(state->name[strlen(state->name)-1]))
 		sprintf(state->name, "p");
 
+	{
+		Sector sect;
+		unsigned char *d = read_part_sector(state, 0, &sect);
+
+		if (!d) {
+			pr_info("P22H190: sector0 read FAILED on %s\n", state->name);
+		} else {
+			pr_info("P22H190: sector0 on %s: magic %02x%02x bs=%u\n",
+				state->name, d[510], d[511],
+				bdev_logical_block_size(state->bdev));
+			pr_info("P22H190: 000: %*phN\n", 16, d);
+			pr_info("P22H190: 448: %*phN\n", 16, d + 448);
+			pr_info("P22H190: 496: %*phN\n", 16, d + 496);
+			put_dev_sector(sect);
+			d = read_part_sector(state, 1, &sect);
+			if (d) {
+				pr_info("P22H190: sec1: %*phN\n", 16, d);
+				put_dev_sector(sect);
+			} else {
+				pr_info("P22H190: sec1 read FAILED\n");
+			}
+			put_dev_sector(sect);
+		}
+	}
+
 	i = res = err = 0;
 	while (!res && check_part[i]) {
 		memset(state->parts, 0, state->limit * sizeof(state->parts[0]));
-		res = check_part[i++](state);
+		{
+			int pi = i;
+			res = check_part[i++](state);
+			pr_info("P22H190: parser[%d] %s -> %d\n",
+				pi, check_part[pi] ? "yes" : "?", res);
+		}
 		if (res < 0) {
 			/* We have hit an I/O error which we don't report now.
 		 	* But record it, and let the others do their job.

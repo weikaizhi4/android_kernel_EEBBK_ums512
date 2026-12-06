@@ -1947,7 +1947,9 @@ static struct bpf_prog *__bpf_prog_get(u32 ufd, enum bpf_prog_type *attach_type,
 		goto out;
 	}
 
-	bpf_prog_inc(prog);
+	/* P22H190: return value unused here by design */
+	if (bpf_prog_inc(prog))
+		;
 out:
 	fdput(f);
 	return prog;

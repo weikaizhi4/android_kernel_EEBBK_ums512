@@ -323,7 +323,7 @@ endif # NETWORK_FILESYSTEMS
 source "fs/nls/Kconfig"
 source "fs/dlm/Kconfig"
 source "fs/unicode/Kconfig"
-source "fs/nomount/Kconfig"
+# source "fs/nomount/Kconfig"  # TEMP: nomount submodule not fetched
 
 config DYNAMIC_FSYNC
 	bool "dynamic file sync control"

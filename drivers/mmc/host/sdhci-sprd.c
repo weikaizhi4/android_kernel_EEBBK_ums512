@@ -1242,6 +1242,20 @@ static void sdhci_sprd_get_fast_hotplug_info(struct device_node *np,
 		"sd-hotplug-rmldo-en-syscon");
 }
 
+
+/* P22H190: the vendor 4.14 DTB names the controller clocks differently
+ * from the 5.4 binding.  Try the new name first, then the legacy one.
+ */
+static struct clk *sprd_host_get_clk(struct device *dev, const char *name,
+				     const char *legacy)
+{
+	struct clk *c = devm_clk_get(dev, name);
+
+	if (IS_ERR(c) && legacy)
+		c = devm_clk_get(dev, legacy);
+	return c;
+}
+
 static int sdhci_sprd_probe(struct platform_device *pdev)
 {
 	struct device_node *np = pdev->dev.of_node;
@@ -1255,9 +1269,13 @@ static int sdhci_sprd_probe(struct platform_device *pdev)
 	int ret = 0;
 	struct device_node *node = pdev->dev.of_node;
 
+	pr_info("P22H190: sdhci_sprd_probe entered, node=%pOF\n", np);
+
 	host = sdhci_pltfm_init(pdev, &sdhci_sprd_pdata, sizeof(*sprd_host));
-	if (IS_ERR(host))
+	if (IS_ERR(host)) {
+		pr_err("P22H190: sdhci_pltfm_init failed %ld\n", PTR_ERR(host));
 		return PTR_ERR(host);
+	}
 
 	host->dma_mask = DMA_BIT_MASK(64);
 	pdev->dev.dma_mask = &host->dma_mask;
@@ -1278,8 +1296,10 @@ static int sdhci_sprd_probe(struct platform_device *pdev)
 		MMC_CAP_WAIT_WHILE_BUSY;
 
 	ret = mmc_of_parse(host->mmc);
-	if (ret)
+	if (ret) {
+		pr_err("P22H190: mmc_of_parse failed %d\n", ret);
 		goto pltfm_free;
+	}
 
 	if (!mmc_card_is_removable(host->mmc))
 		host->mmc_host_ops.request_atomic = sdhci_sprd_request_atomic;
@@ -1314,9 +1334,10 @@ static int sdhci_sprd_probe(struct platform_device *pdev)
 		sprd_host->detect_gpio_polar = flags;
 	}
 
-	clk = devm_clk_get(&pdev->dev, "sdio");
+	clk = sprd_host_get_clk(&pdev->dev, "sdio", "sdio_clk");
 	if (IS_ERR(clk)) {
 		ret = PTR_ERR(clk);
+		pr_err("P22H190: clk sdio failed %d\n", ret);
 		goto pltfm_free;
 	}
 	sprd_host->clk_sdio = clk;
@@ -1324,9 +1345,10 @@ static int sdhci_sprd_probe(struct platform_device *pdev)
 	if (!sprd_host->base_rate)
 		sprd_host->base_rate = SDHCI_SPRD_CLK_DEF_RATE;
 
-	clk = devm_clk_get(&pdev->dev, "enable");
+	clk = sprd_host_get_clk(&pdev->dev, "enable", "sdio_ahb_enable");
 	if (IS_ERR(clk)) {
 		ret = PTR_ERR(clk);
+		pr_err("P22H190: clk enable failed %d\n", ret);
 		goto pltfm_free;
 	}
 	sprd_host->clk_enable = clk;
@@ -1340,8 +1362,10 @@ static int sdhci_sprd_probe(struct platform_device *pdev)
 		sprd_host->clk_2x_enable = clk;
 
 	ret = clk_prepare_enable(sprd_host->clk_sdio);
-	if (ret)
+	if (ret) {
+		pr_err("P22H190: clk_sdio enable failed %d\n", ret);
 		goto pltfm_free;
+	}
 
 	ret = clk_prepare_enable(sprd_host->clk_enable);
 	if (ret)
@@ -1487,6 +1511,9 @@ static int sdhci_sprd_remove(struct platform_device *pdev)
 
 static const struct of_device_id sdhci_sprd_of_match[] = {
 	{ .compatible = "sprd,sdhci-r11", },
+	/* P22H190: the vendor 4.14 DTB this board ships uses the older
+	 * "sdhc-r11p1" name for the same controller. */
+	{ .compatible = "sprd,sdhc-r11p1", },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, sdhci_sprd_of_match);
@@ -1571,7 +1598,82 @@ static struct platform_driver sdhci_sprd_driver = {
 		.pm = &sdhci_sprd_pm_ops,
 	},
 };
-module_platform_driver(sdhci_sprd_driver);
+static int __init sdhci_sprd_init(void)
+{
+	struct device_node *n1, *n2, *n3;
+	const char *comp = NULL, *st = NULL;
+
+	n1 = of_find_compatible_node(NULL, NULL, "sprd,sdhc-r11p1");
+	n2 = of_find_compatible_node(NULL, NULL, "sprd,sdhci-r11");
+	n3 = of_find_node_by_path("/soc/ap-apb/sdio@71400000");
+
+	pr_info("P22H190: node lookup r11p1=%pOF r11=%pOF bypath=%pOF\n",
+		n1, n2, n3);
+	if (n3) {
+		of_property_read_string(n3, "compatible", &comp);
+		of_property_read_string(n3, "status", &st);
+		pr_info("P22H190: sdio@71400000 compatible=%s status=%s\n",
+			comp ? comp : "(none)", st ? st : "(none)");
+	}
+	{
+		struct platform_device *pd = n3 ? of_find_device_by_node(n3) : NULL;
+		const struct of_device_id *m = NULL;
+
+		pr_info("P22H190: platform_device=%p name=%s of_node=%pOF\n",
+			pd, pd ? pd->name : "(none)", pd ? pd->dev.of_node : NULL);
+		if (pd)
+			m = of_match_device(sdhci_sprd_driver.driver.of_match_table,
+					    &pd->dev);
+		pr_info("P22H190: of_match_device=%p compat=%s table=%p\n",
+			m, m ? m->compatible : "(null)",
+			sdhci_sprd_driver.driver.of_match_table);
+		pr_info("P22H190: dev->driver=%s probe_fn=%pS drv_probe=%pS\n",
+			(pd && pd->dev.driver) ? pd->dev.driver->name : "(none)",
+			sdhci_sprd_probe, sdhci_sprd_driver.probe);
+		if (pd)
+			pr_info("P22H190: override=%s of_match_drv=%d name=%s drvname=%s\n",
+				pd->driver_override ? pd->driver_override : "(null)",
+				of_driver_match_device(&pd->dev, &sdhci_sprd_driver.driver),
+				pd->name, sdhci_sprd_driver.driver.name);
+	}
+	pr_info("P22H190: deferring registration to late_initcall\n");
+	return 0;
+}
+device_initcall(sdhci_sprd_init);
+
+/* P22H190: the clock providers are not up at device_initcall time, so the
+ * first probe attempt defers with -517.  Retry once everything has settled.
+ */
+static int __init sdhci_sprd_late_probe(void)
+{
+	struct device_node *np = of_find_node_by_path("/soc/ap-apb/sdio@71400000");
+	struct platform_device *pd;
+	int r;
+
+	if (!np)
+		return 0;
+	pd = of_find_device_by_node(np);
+	if (!pd || pd->dev.driver)
+		return 0;
+	pr_info("P22H190: late platform_driver_probe\n");
+	r = platform_driver_probe(&sdhci_sprd_driver, sdhci_sprd_probe);
+	pr_info("P22H190: late platform_driver_probe returned %d\n", r);
+	/* P22H190: the card detect work never seems to fire for the eMMC
+	 * host, so schedule a rescan by hand.
+	 */
+	if (!r) {
+		struct mmc_host *mh = NULL;
+		pd = of_find_device_by_node(np);
+		if (pd && pd->dev.driver)
+			mh = dev_get_drvdata(&pd->dev);
+		pr_info("P22H190: mmc host=%p\n", mh);
+		if (mh)
+			mmc_detect_change(mh, 0);
+	}
+	return 0;
+}
+late_initcall(sdhci_sprd_late_probe);
+
 
 MODULE_DESCRIPTION("Spreadtrum sdio host controller r11 driver");
 MODULE_LICENSE("GPL v2");

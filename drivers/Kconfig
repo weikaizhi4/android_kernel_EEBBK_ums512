@@ -235,5 +235,5 @@ source "drivers/unisoc_platform/Kconfig"
 source "drivers/trusty/Kconfig"
 
 source "drivers/nfc/Kconfig"
-source "drivers/kernelsu/Kconfig"
+# source "drivers/kernelsu/Kconfig"  # TEMP: KSU submodule not fetched
 endmenu

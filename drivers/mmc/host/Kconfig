@@ -643,6 +643,13 @@ config MMC_SDHCI_SPRD
 
 	  If unsure, say N.
 
+config MMC_SPRD_SDHCR11
+	tristate "Spreadtrum SDIO host Controller (vendor r11, ported from 4.14)"
+	depends on ARCH_SPRD
+	help
+	  Vendor SDHCR11 controller driver ported from the 4.14 tree; this is
+	  the driver the P22H190 eMMC actually needs.
+
 config MMC_SPRD_SDHCR11P3
 	tristate "Spreadtrum SDIO host Controller(IP version:R11P3) support"
 	depends on ARCH_SPRD

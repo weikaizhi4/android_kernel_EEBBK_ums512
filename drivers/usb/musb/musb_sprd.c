@@ -109,6 +109,10 @@ int dwc3_sprd_probe_finish(void)
 #endif
 
 extern bool oplus_get_bc12_done_sprd(void);
+/* P22H190 port: weak stubs for Oplus/TP hooks not present in this tree */
+__attribute__((weak)) bool oplus_get_bc12_done_sprd(void) { return false; }
+__attribute__((weak)) int oplus_get_charger_type_sprd(void) { return 0; }
+__attribute__((weak)) void tp_charge_status_switch(int status) { }
 extern int oplus_get_charger_type_sprd(void);
 static void musb_sprd_release_all_request(struct musb *musb);
 static void sprd_musb_enable(struct musb *musb)
@@ -1392,7 +1396,7 @@ static int musb_sprd_probe(struct platform_device *pdev)
 	pinfo.num_res = pdev->num_resources;
 	pinfo.data = &pdata;
 	pinfo.size_data = sizeof(pdata);
-	pinfo.dma_mask = DMA_BIT_MASK(BITS_PER_LONG);
+	pinfo.dma_mask = DMA_BIT_MASK(64);
 
 	if (of_property_read_bool(node, "multipoint")) {
 		if (glue->use_singlefifo)

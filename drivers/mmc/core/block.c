@@ -2796,7 +2796,11 @@ static int mmc_add_disk(struct mmc_blk_data *md)
 	int ret;
 	struct mmc_card *card = md->queue.card;
 
+	pr_info("P22H190: mmc_add_disk %s capacity=%llu\n",
+		md->disk->disk_name,
+		(unsigned long long)get_capacity(md->disk));
 	device_add_disk(md->parent, md->disk, NULL);
+	pr_info("P22H190: mmc_add_disk done %s\n", md->disk->disk_name);
 	md->force_ro.show = force_ro_show;
 	md->force_ro.store = force_ro_store;
 	sysfs_attr_init(&md->force_ro.attr);

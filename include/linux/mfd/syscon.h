@@ -62,3 +62,8 @@ static inline struct regmap *syscon_regmap_lookup_by_phandle_args(
 #endif
 
 #endif /* __LINUX_MFD_SYSCON_H__ */
+
+struct regmap *syscon_regmap_lookup_by_name(struct device_node *np,
+					    const char *name);
+int syscon_get_args_by_name(struct device_node *np, const char *name,
+			    int arg_count, unsigned int *out_args);
