@@ -1012,6 +1012,9 @@ static int show_smap(struct seq_file *m, void *v, int is_pid)
 	/* mmap_sem is held in m_start */
 	walk_page_vma(vma, &smaps_walk);
 
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+skip_sus_map_walk:
+#endif
 	if (!rollup_mode) {
 		show_map_vma(m, vma, is_pid);
 		if (vma_get_anon_name(vma)) {
