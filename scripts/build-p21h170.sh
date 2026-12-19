@@ -369,6 +369,13 @@ fi
 AK_STAGE="$STAGE/AnyKernel3"
 cp -a "$ANYKERNEL_DIR/." "$AK_STAGE/"
 rm -rf "$AK_STAGE/.git" "$AK_STAGE/.github"
+# Recovery setup can change PATH before the updater launches anykernel.sh.
+AK_UPDATER="$AK_STAGE/META-INF/com/google/android/update-binary"
+if ! grep -Fxq 'ash anykernel.sh;' "$AK_UPDATER"; then
+    printf 'error: unexpected AnyKernel3 shell invocation in %s\n' "$AK_UPDATER" >&2
+    exit 1
+fi
+sed -i 's|^ash anykernel\.sh;$|PATH="$AKHOME/tools:$AKHOME/bin:$OLD_PATH" "$AKHOME/tools/busybox" ash anykernel.sh;|' "$AK_UPDATER"
 cp -f "$STAGE/Image" "$AK_STAGE/Image"
 mkdir -p "$DEST_DIR"
 cp -f "$STAGE/socko.img" "$AK_STAGE/socko.img"
