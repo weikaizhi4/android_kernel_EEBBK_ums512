@@ -249,9 +249,12 @@ static int sprd_sensor_io_set_mclk(struct sprd_sensor_file_tag *p_file,
 	unsigned int mclk;
 
 	ret = copy_from_user(&mclk, (unsigned int *)arg, sizeof(unsigned int));
-	if (ret == 0)
+	if (ret == 0) {
+		pr_debug("sensor %d requested mclk %u MHz\n",
+			 p_file->sensor_id, mclk);
 		ret = sprd_sensor_set_mclk(&p_file->sensor_mclk, mclk,
 					   p_file->sensor_id);
+	}
 
 	return ret;
 }
@@ -520,10 +523,8 @@ static long sprd_sensor_file_ioctl(struct file *file, unsigned int cmd,
 
 #ifdef CONFIG_SPRD_CAMERA_SENSOR_P21H170_RAILS
 	/*
-	 * Record every ioctl command the HAL uses, once each. The HAL never
-	 * sends SENSOR_IO_POWER_CFG on this board, so the only way to know which
-	 * power steps it does drive - and whether it ever sends SENSOR_IO_SET_ID,
-	 * which is what programmes the camera i2c pins - is to log them.
+	 * Record the ioctl commands the HAL uses during sensor power-up and
+	 * probing, including SENSOR_IO_SET_ID, which selects the I2C pads.
 	 */
 	{
 		static u64 seen_cmds;
