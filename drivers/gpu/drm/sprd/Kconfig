@@ -12,6 +12,14 @@ config DRM_SPRD
 	  Choose this option if you have a Spreadtrum chipsets.
 	  If M is selected the module will be called sprd-drm.
 
+config DRM_SPRD_BOOT_DISPLAY_HANDOFF
+	bool "Preserve the bootloader display during DRM handoff"
+	depends on DRM_SPRD
+	help
+	  Take a reference to the panel supply left on by the bootloader.
+	  Keep a running single-link DSI video pipeline through the first
+	  modeset so the first DRM frame can replace the boot logo.
+
 #
 #SPRD DRM GSP driver
 #

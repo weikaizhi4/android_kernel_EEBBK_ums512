@@ -131,6 +131,36 @@ static int sprd_panel_send_cmds(struct mipi_dsi_device *dsi,
 	return 0;
 }
 
+static int sprd_panel_enable_supply(struct sprd_panel *panel)
+{
+	int ret;
+
+	if (IS_ENABLED(CONFIG_DRM_SPRD_BOOT_DISPLAY_HANDOFF) &&
+	    panel->supply_enabled)
+		return 0;
+
+	ret = regulator_enable(panel->supply);
+	if (!ret && IS_ENABLED(CONFIG_DRM_SPRD_BOOT_DISPLAY_HANDOFF))
+		panel->supply_enabled = true;
+
+	return ret;
+}
+
+static void sprd_panel_release_boot_supply(void *data)
+{
+	struct sprd_panel *panel = data;
+	int ret;
+
+	if (!panel->supply_enabled)
+		return;
+
+	ret = regulator_disable(panel->supply);
+	if (ret)
+		DRM_ERROR("failed to disable panel supply: %d\n", ret);
+	else
+		panel->supply_enabled = false;
+}
+
 static int sprd_panel_unprepare(struct drm_panel *p)
 {
 	struct sprd_panel *panel = to_sprd_panel(p);
@@ -189,7 +219,10 @@ static int sprd_panel_unprepare(struct drm_panel *p)
 	}
 	/* HS03 code for SL6215DEV-1777 by LiChao at 20210916 end */
 
-	regulator_disable(panel->supply);
+	if (IS_ENABLED(CONFIG_DRM_SPRD_BOOT_DISPLAY_HANDOFF))
+		sprd_panel_release_boot_supply(panel);
+	else
+		regulator_disable(panel->supply);
 
 	return 0;
 }
@@ -209,9 +242,12 @@ static int sprd_panel_prepare(struct drm_panel *p)
 	}
 	/*Tab A8 code for SR-AX6300-01-441 by huangzhongjie at 20211129 end*/
 
-	ret = regulator_enable(panel->supply);
-	if (ret < 0)
+	ret = sprd_panel_enable_supply(panel);
+	if (ret < 0) {
 		DRM_ERROR("enable lcd regulator failed\n");
+		if (IS_ENABLED(CONFIG_DRM_SPRD_BOOT_DISPLAY_HANDOFF))
+			return ret;
+	}
 	/* HS03 code for SL6215DEV-1777 by LiChao at 20210916 start */
 	/*Tab A8 code for AX6300DEV-3002 by huangzhongjie at 20211111 start*/
 	/* HS03 code for P220718-03172 by wenghailong at 20220722 start */
@@ -1526,6 +1562,26 @@ static int sprd_panel_probe(struct mipi_dsi_device *slave)
 			DRM_ERROR("can't get regulator: %ld\n", PTR_ERR(panel->supply));
 
 		return PTR_ERR(panel->supply);
+	}
+
+	if (IS_ENABLED(CONFIG_DRM_SPRD_BOOT_DISPLAY_HANDOFF) &&
+	    of_property_read_bool(slave->dev.of_node, "power-supply") &&
+	    regulator_is_enabled(panel->supply) > 0) {
+		/*
+		 * The bootloader is scanning out the logo. Take a consumer
+		 * reference before the regulator core disables unused supplies.
+		 */
+		ret = sprd_panel_enable_supply(panel);
+		if (ret)
+			return ret;
+
+		ret = devm_add_action_or_reset(&slave->dev,
+					      sprd_panel_release_boot_supply,
+					      panel);
+		if (ret)
+			return ret;
+
+		DRM_INFO("holding bootloader panel supply\n");
 	}
 
 	INIT_DELAYED_WORK(&panel->esd_work, sprd_panel_esd_work_func);

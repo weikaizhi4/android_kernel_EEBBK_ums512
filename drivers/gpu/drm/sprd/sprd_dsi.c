@@ -30,6 +30,7 @@
 /*Tab A8 code for AX6300DEV-4080 by yuli at 2022/03/10 end*/
 
 #include "disp_lib.h"
+#include "dphy/sprd_dphy_hal.h"
 #include "sprd_dpu.h"
 #include "sprd_dsi.h"
 #include "sprd_panel.h"
@@ -137,6 +138,26 @@ int dsi_panel_set_dpms_mode(struct sprd_dsi *dsi)
 	return 0;
 }
 
+static bool sprd_dsi_boot_link_active(struct sprd_dsi *dsi,
+				     struct sprd_dpu *dpu,
+				     struct sprd_panel *panel)
+{
+	struct sprd_dphy *phy = dsi->phy;
+
+	if (!panel || !panel->supply_enabled || !panel->is_enabled ||
+	    dsi->dsi_slave || dsi->ctx.dpms != DRM_MODE_DPMS_ON ||
+	    dsi->ctx.work_mode != DSI_MODE_VIDEO ||
+	    dpu->ctx.if_type != SPRD_DISPC_IF_DPI ||
+	    !dpu->ctx.logo_addr || !dpu->ctx.logo_size ||
+	    !dpu->ctx.is_inited || dpu->ctx.is_stopped)
+		return false;
+
+	return dsi->core && dsi->core->is_cmd_mode &&
+	       !dsi->core->is_cmd_mode(&dsi->ctx) &&
+	       phy && phy->ppi && phy->ppi->is_pll_locked &&
+	       dphy_hal_is_pll_locked(phy);
+}
+
 static void sprd_dsi_encoder_enable(struct drm_encoder *encoder)
 {
 	struct sprd_dsi *dsi = encoder_to_dsi(encoder);
@@ -145,7 +166,6 @@ static void sprd_dsi_encoder_enable(struct drm_encoder *encoder)
 	struct sprd_panel *panel = NULL;
 	/*Tab A8 code for AX6300DEV-875 by fengzhigang at 20210926 end*/
 	static bool is_enabled = true;
-	bool first_enable = is_enabled;
 
 	DRM_INFO("%s(last_dpms=%d, dpms=%d)\n",
 			__func__, dsi->ctx.last_dpms, dsi->ctx.dpms);
@@ -180,9 +200,22 @@ static void sprd_dsi_encoder_enable(struct drm_encoder *encoder)
 						msecs_to_jiffies(panel->info.esd_conf.esd_check_period));
 		}
 		/*Tab A8 code for AX6300DEV-875 by fengzhigang at 20210926 end*/
-	}
 
-	if (first_enable) {
+		if (IS_ENABLED(CONFIG_DRM_SPRD_BOOT_DISPLAY_HANDOFF)) {
+			if (sprd_dsi_boot_link_active(dsi, dpu, panel)) {
+				/* Replace the boot logo with the first DRM frame. */
+				dsi->ctx.is_inited = true;
+				dsi->ctx.last_dpms = dsi->ctx.dpms;
+				drm_crtc_vblank_on(&dpu->crtc);
+				disp_notifier_call_chain(DISPC_POWER_ON, NULL);
+				DRM_INFO("preserving bootloader DSI link for first modeset\n");
+				mutex_unlock(&dsi_lock);
+				return;
+			}
+
+			DRM_INFO("using full DSI setup for first modeset\n");
+		}
+
 		sprd_dpu_stop(dpu);
 	}
 

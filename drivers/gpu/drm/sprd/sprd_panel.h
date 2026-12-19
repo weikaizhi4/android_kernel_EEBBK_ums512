@@ -175,6 +175,7 @@ struct sprd_panel {
 	struct backlight_device *backlight;
 	struct backlight_device *oled_bdev;
 	struct regulator *supply;
+	bool supply_enabled;
 	struct delayed_work esd_work;
 	/*Tab A8 code for AX6300DEV-875 by fengzhigang at 20210926 start*/
 	bool esd_work_backup;
