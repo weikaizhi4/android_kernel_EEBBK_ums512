@@ -58,6 +58,11 @@
 
 #define BQ2560X_REG_TERMINAL_VOLTAGE_MASK	GENMASK(7, 3)
 #define BQ2560X_REG_TERMINAL_VOLTAGE_SHIFT	3
+#define BQ25601D_VREG_MIN_MV			3847
+#define BQ25601D_VREG_STEP_MV			32
+#define BQ25601D_VREG_SPECIAL_CODE		15
+#define BQ25601D_VREG_SPECIAL_MV			4343
+#define P21H170_VREG_MAX_MV			4455
 
 #define BQ2560X_REG_TERMINAL_CUR_MASK		GENMASK(3, 0)
 
@@ -333,12 +338,20 @@ bq2560x_charger_set_termina_vol(struct bq2560x_charger_info *info, u32 vol)
 {
 	u8 reg_val;
 
-	if (vol < 3500)
+	if (IS_ENABLED(CONFIG_CHARGER_P21H170_FACTORY_PROFILE)) {
+		/* Use the BQ25601D scale used by the P21H170 factory driver. */
+		vol = clamp_val(vol, BQ25601D_VREG_MIN_MV, P21H170_VREG_MAX_MV);
+		reg_val = (vol - BQ25601D_VREG_MIN_MV) / BQ25601D_VREG_STEP_MV;
+		if (reg_val == BQ25601D_VREG_SPECIAL_CODE &&
+		    vol < BQ25601D_VREG_SPECIAL_MV)
+			reg_val--;
+	} else if (vol < 3500) {
 		reg_val = 0x0;
-	else if (vol >= 4440)
+	} else if (vol >= 4440) {
 		reg_val = 0x2e;
-	else
+	} else {
 		reg_val = (vol - 3856) / 32;
+	}
 
 	return bq2560x_update_bits(info, BQ2560X_REG_4,
 				   BQ2560X_REG_TERMINAL_VOLTAGE_MASK,

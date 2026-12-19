@@ -2290,7 +2290,9 @@ static int cm_manager_step_charge_monitor(struct charger_manager *cm)
 	int jeita_status;
 	int ret, i;
 
-	if (!cm->desc->jeita_tab_size)
+	/* The factory P21H170 rows specify only a single charge current. */
+	if (IS_ENABLED(CONFIG_CHARGER_P21H170_FACTORY_PROFILE) ||
+	    !cm->desc->jeita_tab_size)
 		return 0;
 
 	if (!is_ext_pwr_online(cm))
@@ -3931,14 +3933,20 @@ static int cm_parse_jeita_table(struct charger_desc *desc,
 {
 	struct charger_jeita_table *table;
 	const __be32 *list;
+	const bool factory_profile = IS_ENABLED(CONFIG_CHARGER_P21H170_FACTORY_PROFILE);
+	const int row_size = (factory_profile ? 4 : 6) * sizeof(*list);
 	int i, size;
 
 	list = of_get_property(np, np_name, &size);
 	if (!list || !size)
 		return 0;
 
-	desc->jeita_tab_size = size / (sizeof(struct charger_jeita_table) /
-				       sizeof(int) * sizeof(__be32));
+	if (factory_profile && size % row_size) {
+		dev_err(dev, "%s has an incomplete JEITA row\n", np_name);
+		return -EINVAL;
+	}
+
+	desc->jeita_tab_size = size / row_size;
 
 	dev_info(dev, "%s, jeita_tab_size = %d\n", __func__, desc->jeita_tab_size);
 	table = devm_kzalloc(dev, sizeof(struct charger_jeita_table) *
@@ -3951,8 +3959,10 @@ static int cm_parse_jeita_table(struct charger_desc *desc,
 		table[i].recovery_temp = be32_to_cpu(*list++) - 1000;
 		table[i].current_ua = be32_to_cpu(*list++);
 		table[i].term_volt = be32_to_cpu(*list++);
-		table[i].step_chg_cur = be32_to_cpu(*list++);
-		table[i].step_chg_volt = be32_to_cpu(*list++);
+		if (!factory_profile) {
+			table[i].step_chg_cur = be32_to_cpu(*list++);
+			table[i].step_chg_volt = be32_to_cpu(*list++);
+		}
 		dev_info(dev, "[%s] %s: temp = %d, rec_temp = %d, cur_ua = %d, term_volt = %d, "
 			 "step_chg_cur = %d, step_chg_volt = %d\n", __func__, np_name,
 			 table[i].temp, table[i].recovery_temp,
@@ -3966,15 +3976,17 @@ static int cm_parse_jeita_table(struct charger_desc *desc,
 
 static int cm_init_jeita_table(struct charger_desc *desc, struct device *dev)
 {
-	int ret, i;
-	struct device_node *np;
-	int bat_id;
+	int ret = 0, i;
+	struct device_node *battery = NULL;
+	struct device_node *np = dev->of_node;
 
-	bat_id = get_battery_id();
-	np = of_parse_phandle(dev->of_node, "monitored-battery", bat_id);
-	if(!np) {
-		dev_err(dev, "[%s] jeita get monitored-battery fail\n", __func__);
-		np = dev->of_node;
+	if (!IS_ENABLED(CONFIG_CHARGER_P21H170_FACTORY_PROFILE)) {
+		battery = of_parse_phandle(np, "monitored-battery",
+					   get_battery_id());
+		if (battery)
+			np = battery;
+		else
+			dev_err(dev, "JEITA could not find monitored-battery\n");
 	}
 
 	for (i = CM_JEITA_DCP; i < CM_JEITA_MAX; i++) {
@@ -3985,8 +3997,11 @@ static int cm_init_jeita_table(struct charger_desc *desc, struct device *dev)
 					   &desc->jeita_tab_array[i]);
 		dev_err(dev, "[%s] jeita_type_names[%d] = %s\n", __func__, i, jeita_type_names[i]);
 		if (ret)
-			return ret;
+			break;
 	}
+	of_node_put(battery);
+	if (ret)
+		return ret;
 
 	desc->jeita_tab = desc->jeita_tab_array[CM_JEITA_UNKNOWN];
 
