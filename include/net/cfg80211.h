@@ -4130,6 +4130,17 @@ static inline u8 *wdev_address(struct wireless_dev *wdev)
 
 static inline bool wdev_running(struct wireless_dev *wdev)
 {
+	/*
+	 * P2P device and NAN interfaces are not netdevs: their running state
+	 * is the is_running flag set by start_p2p_device()/start_nan().
+	 * sprdwl registers a netdev for its P2P device, but that netdev is
+	 * never dev_open()ed, so the netif_running() branch below would
+	 * report false and e.g. NL80211_CMD_STOP_P2P_DEVICE would be
+	 * rejected with -ENETDOWN in nl80211_pre_doit().
+	 */
+	if (wdev->iftype == NL80211_IFTYPE_P2P_DEVICE ||
+	    wdev->iftype == NL80211_IFTYPE_NAN)
+		return wdev->is_running;
 	if (wdev->netdev)
 		return netif_running(wdev->netdev);
 	return wdev->is_running;
