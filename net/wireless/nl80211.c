@@ -11157,7 +11157,11 @@ static int nl80211_start_p2p_device(struct sk_buff *skb, struct genl_info *info)
 	if (wdev->iftype != NL80211_IFTYPE_P2P_DEVICE)
 		return -EOPNOTSUPP;
 
-	if (wdev_running(wdev))
+	/* See cfg80211_stop_p2p_device(): a netdev-backed P2P device is not
+	 * IFF_UP, so wdev_running() cannot be used to decide whether it was
+	 * started.  is_running is the flag this function sets below.
+	 */
+	if (wdev->is_running)
 		return 0;
 
 	if (rfkill_blocked(rdev->rfkill))

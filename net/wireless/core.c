@@ -213,7 +213,16 @@ void cfg80211_stop_p2p_device(struct cfg80211_registered_device *rdev,
 	if (WARN_ON(wdev->iftype != NL80211_IFTYPE_P2P_DEVICE))
 		return;
 
-	if (!wdev_running(wdev))
+	/*
+	 * A P2P device that is backed by a netdev (sprdwl registers one so
+	 * wificond can look it up by name) is never dev_open()ed: its state
+	 * lives in is_running, exactly as for the netdev-less P2P device.
+	 * wdev_running() would look at netif_running() and report false,
+	 * which made this function return early and leak rdev->opencount,
+	 * leaving wiphy_unregister() stuck in its wait_event() when the
+	 * Wi-Fi driver module is unloaded.
+	 */
+	if (!wdev->is_running)
 		return;
 
 	rdev_stop_p2p_device(rdev, wdev);
