@@ -375,6 +375,33 @@ bq2560x_charger_set_termina_cur(struct bq2560x_charger_info *info, u32 cur)
 				   reg_val);
 }
 
+/*
+ * The charger's power-on default for REG04 (charge termination voltage) is
+ * 0x58 (4.208 V).  When power_supply_get_battery_info() cannot supply the
+ * battery data hw_init() leaves REG04 at that default, so charging stops
+ * early (around 70-80 %).  Apply the device tree value explicitly.
+ */
+static int
+bq2560x_charger_apply_dt_term_voltage(struct bq2560x_charger_info *info)
+{
+	struct device_node *battery_np;
+	u32 microvolt;
+	int ret;
+
+	battery_np = of_parse_phandle(info->dev->of_node, "monitored-battery", 0);
+	if (!battery_np)
+		return -ENODEV;
+
+	ret = of_property_read_u32(battery_np,
+				   "constant_charge_voltage_max_microvolt",
+				   &microvolt);
+	of_node_put(battery_np);
+	if (ret)
+		return ret;
+
+	return bq2560x_charger_set_termina_vol(info, microvolt / 1000);
+}
+
 static int bq2560x_charger_hw_init(struct bq2560x_charger_info *info)
 {
 	struct power_supply_battery_info bat_info = { };
@@ -1446,6 +1473,10 @@ static int bq2560x_charger_probe(struct i2c_client *client,
 	ret = bq2560x_charger_hw_init(info);
 	if (ret)
 		return ret;
+
+	ret = bq2560x_charger_apply_dt_term_voltage(info);
+	if (ret)
+		dev_warn(dev, "failed to apply DT termination voltage: %d\n", ret);
 
 	info->usb_notify.notifier_call = bq2560x_charger_usb_change;
 	ret = usb_register_notifier(info->usb_phy, &info->usb_notify);
