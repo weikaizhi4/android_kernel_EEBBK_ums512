@@ -19,6 +19,14 @@
 #include "sprd-asoc-card-utils-legacy.h"
 #include "sprd-asoc-common.h"
 
+#if IS_ENABLED(CONFIG_SND_SOC_AW87XXX)
+/* The P22H190 speaker amplifiers are two AW87xxx (I2C 2-0058 / 2-0059).
+ * audio_route.xml only toggles the (absent) Sia81xx controls, so the
+ * AW87xxx profile stayed in Music while idle and amplified the codec bias
+ * noise.  Follow the Speaker Function switch. */
+extern int aw87xxx_set_profile(int dev_index, char *profile);
+#endif
+
 #define FUN_REG(f) ((unsigned short)(-(f+1)))
 
 #define SWITCH_FUN_ON	1
@@ -323,6 +331,14 @@ static int board_func_set(struct snd_kcontrol *kcontrol,
 		return 0;
 
 	board.func_switch[id] = ucontrol->value.integer.value[0];
+
+#if IS_ENABLED(CONFIG_SND_SOC_AW87XXX)
+	if (id == BOARD_FUNC_SPK || id == BOARD_FUNC_SPK1) {
+		aw87xxx_set_profile(0, board.func_switch[id] ? "Music" : "Off");
+		aw87xxx_set_profile(1, board.func_switch[id] ? "Music" : "Off");
+	}
+#endif
+
 	if (ext_hook && ext_hook->direct_ctrl[id]) {
 		ret = SAFE_CALL(ext_hook->direct_ctrl[id], id,
 				board.func_switch[id]);
